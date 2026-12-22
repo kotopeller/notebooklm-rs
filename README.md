@@ -3,6 +3,10 @@
 This is an MCP server for Google NotebookLM (personal account), written in Rust. The server never opens a browser window.
 It needs no Playwright and no Python. The design is in [docs/PLAN.md](docs/PLAN.md).
 
+**Unofficial.** Not affiliated with Google. The server calls the private web API of NotebookLM, which can change at any
+time, and it reads the Google session cookies of the profile that you sign in to. `session.json` gives access to that
+account: keep it private. Use at your own risk.
+
 ## Sign in
 
 The server reads the cookies of a dedicated Brave profile ("Automation"). This profile is not your main Brave profile.
@@ -55,7 +59,11 @@ STUDIO=1 RESEARCH=1 node tests/smoke.mjs ...             # also makes one report
 
 ## Notes
 
-- `vendor/rookie-cookies` is `rookie-cookies` 0.6.0 without the reader for Internet Explorer and Edge. The C code of that
+- `vendor/rookie-cookies` is `rookie-cookies` 0.6.0 (MIT, its own license file) without the reader for Internet Explorer and Edge. The C code of that
   reader does not build here. On Windows, `rookie-cookies` gets the app-bound key of Brave from a Brave process that it starts.
 - Debug commands: `notebooklm-rs raw <rpc_id> '<params json>' [source_path] [max_chars]`, `notebooklm-rs refresh`
   and `notebooklm-rs chat-raw <notebook_id> <question> <source_id>...`.
+
+## License
+
+[MIT](LICENSE)

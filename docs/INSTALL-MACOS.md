@@ -13,7 +13,7 @@ Test each step and report the first one that fails.
 ## 1. Get the code and build it
 
 ```
-git clone <your repository URL> ~/Projects/notebooklm-rs     # or copy the folder from the PC
+git clone https://github.com/kotopeller/notebooklm-rs ~/Projects/notebooklm-rs     # or copy the folder from the PC
 cd ~/Projects/notebooklm-rs
 cargo build --release
 ```
