@@ -5,7 +5,7 @@ It needs no Playwright and no Python.
 
 **Unofficial.** Not affiliated with Google. The server calls the private web API of NotebookLM, which can change at any
 time, and it reads the Google session cookies of the profile that you sign in to. `session.json` gives access to that
-account: keep it private. Use at your own risk.
+account: keep it private. Never share it or attach it to an issue. Use at your own risk.
 
 ## Platforms
 
