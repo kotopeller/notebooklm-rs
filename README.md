@@ -7,38 +7,85 @@ It needs no Playwright and no Python.
 time, and it reads the Google session cookies of the profile that you sign in to. `session.json` gives access to that
 account: keep it private. Use at your own risk.
 
-## Sign in
+## Platforms
 
-The server reads the cookies of a dedicated Brave profile ("Automation"). This profile is not your main Brave profile.
-Sign in once, and again when Google ends the session:
+| System | Release archive | Data folder | Status |
+|---|---|---|---|
+| Windows x64 | `windows-x64` | `%USERPROFILE%\.local\share\notebooklm-rs` | Used on a real account |
+| macOS Apple silicon | `macos-arm64` | `~/Library/Application Support/notebooklm-rs` | Builds and unit tests only |
+| macOS Intel | `macos-x64` | `~/Library/Application Support/notebooklm-rs` | Builds and unit tests only |
+| Linux x64 (glibc 2.35+) | `linux-x64` | `$XDG_DATA_HOME/notebooklm-rs` or `~/.local/share/notebooklm-rs` | Builds and unit tests only |
 
-1. Run the command that matches your system. Windows (PowerShell):
-   ```
-   Start-Process brave "--user-data-dir=`"$env:USERPROFILE\.local\share\notebooklm-rs\brave-profile`"",https://notebook.google.com/
-   ```
-   macOS: see [docs/INSTALL-MACOS.md](docs/INSTALL-MACOS.md).
-2. Sign in to Google in the new window.
-3. Close that window.
+All systems need [Brave](https://brave.com/download/).
 
-The server saves the cookies in `session.json` in the data folder (Windows: `%USERPROFILE%\.local\share\notebooklm-rs`).
-On Windows, Google binds the session to Brave, so the server renews it itself: it opens NotebookLM in a headless Brave on
-the Automation profile for about 15 seconds, then closes it. Keep the Automation window closed when you do not sign in.
-If a call fails with "Not signed in", repeat the steps above.
+## Install
 
-## Build and install
+Download the archive for your system from [Releases](https://github.com/kotopeller/notebooklm-rs/releases) and unpack it
+with `tar -xzf notebooklm-rs-<system>.tar.gz`. The binaries are not signed. On macOS, remove the quarantine mark:
+`xattr -d com.apple.quarantine notebooklm-rs`.
+
+Or build from source with [Rust](https://rustup.rs/) (the binary is `target/release/notebooklm-rs`, with `.exe` on
+Windows):
 
 ```
 cargo build --release
-claude mcp add --scope user notebooklm -- <path to the repository>/target/release/notebooklm-rs
 ```
 
-If Claude Desktop runs the old `.exe`, Windows blocks the build. Rename the old file first:
-`ren target\release\notebooklm-rs.exe notebooklm-rs.exe.old`. Windows lets you rename a file that is in use.
+## Sign in
 
-WSL: the Windows `.exe` runs in WSL through interop. It uses the same session as Claude Desktop.
+The server reads the cookies of a dedicated Brave profile ("Automation"). This profile is not your main Brave profile.
+Sign in once, and again when Google ends the session.
+
+1. Open the profile.
+
+   Windows (PowerShell):
+   ```powershell
+   Start-Process brave "--user-data-dir=`"$env:USERPROFILE\.local\share\notebooklm-rs\brave-profile`"",https://notebook.google.com/
+   ```
+   macOS:
+   ```sh
+   open -na "Brave Browser" --args --user-data-dir="$HOME/Library/Application Support/notebooklm-rs/brave-profile" https://notebook.google.com/
+   ```
+   Linux:
+   ```sh
+   brave-browser --user-data-dir="${XDG_DATA_HOME:-$HOME/.local/share}/notebooklm-rs/brave-profile" https://notebook.google.com/
+   ```
+2. Sign in to Google in the new window.
+3. Close that Brave instance (macOS: Cmd+Q).
+
+The server saves the cookies in `session.json` in the data folder. If a call fails with "Not signed in", repeat the steps.
+
+- **Windows:** Google binds the session to Brave, so the server renews it itself: it opens NotebookLM in a headless Brave
+  on the Automation profile for about 15 seconds, then closes it. Keep the Automation window closed when you do not sign in.
+- **macOS:** on the first run, allow access to the "Brave Safe Storage" key in the Keychain. See
+  [docs/INSTALL-MACOS.md](docs/INSTALL-MACOS.md).
+- **Linux:** the key of the cookies comes from the system keyring.
+
+## Add to Claude
+
+Claude Code (all systems; use the full path of the binary):
+
 ```
-claude mcp add --scope user notebooklm -- /mnt/d/Projects/notebooklm-rs/target/release/notebooklm-rs.exe
+claude mcp add --scope user notebooklm -- /path/to/notebooklm-rs
 ```
+
+Claude Desktop: close the app, add the server under `mcpServers` in `claude_desktop_config.json`, then open the app.
+The file is in `%APPDATA%\Claude\` on Windows and in `~/Library/Application Support/Claude/` on macOS.
+
+```json
+"notebooklm": { "command": "/path/to/notebooklm-rs", "args": [] }
+```
+
+In JSON on Windows, write the path with `/` or `\\`.
+
+WSL: the Windows `.exe` runs in WSL through interop and uses the same session as Windows:
+
+```sh
+claude mcp add --scope user notebooklm -- /mnt/c/path/to/notebooklm-rs.exe
+```
+
+To update on Windows while a client runs the old `.exe`, rename the old file first. Windows lets you rename a file that
+is in use.
 
 ## Tools
 
@@ -52,8 +99,8 @@ Tools that delete data or give access to other people only show a preview. To ru
 
 ```
 cargo test                                               # logic that needs no network
-node tests/smoke.mjs target/release/notebooklm-rs.exe    # real account: creates and deletes a temporary notebook
-STUDIO=1 RESEARCH=1 node tests/smoke.mjs ...             # also makes one report (uses studio quota) and runs one fast research
+node tests/smoke.mjs target/release/notebooklm-rs        # real account: creates and deletes a temporary notebook
+# With STUDIO=1 and RESEARCH=1 in the environment, the smoke test also makes one report (uses studio quota) and runs one fast research
 ```
 
 ## Notes
