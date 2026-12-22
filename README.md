@@ -1,7 +1,7 @@
 # notebooklm-rs
 
 This is an MCP server for Google NotebookLM (personal account), written in Rust. The server never opens a browser window.
-It needs no Playwright and no Python. The design is in [docs/PLAN.md](docs/PLAN.md).
+It needs no Playwright and no Python.
 
 **Unofficial.** Not affiliated with Google. The server calls the private web API of NotebookLM, which can change at any
 time, and it reads the Google session cookies of the profile that you sign in to. `session.json` gives access to that
@@ -29,8 +29,7 @@ If a call fails with "Not signed in", repeat the steps above.
 
 ```
 cargo build --release
-powershell -File scripts\switch-config.ps1            # Claude Desktop must be fully closed
-powershell -File scripts\switch-config.ps1 -Rollback  # go back to the Python server
+claude mcp add --scope user notebooklm -- <path to the repository>/target/release/notebooklm-rs
 ```
 
 If Claude Desktop runs the old `.exe`, Windows blocks the build. Rename the old file first:
