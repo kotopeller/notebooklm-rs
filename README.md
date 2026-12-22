@@ -12,22 +12,29 @@ account: keep it private. Use at your own risk.
 | System | Release archive | Data folder | Status |
 |---|---|---|---|
 | Windows x64 | `windows-x64` | `%USERPROFILE%\.local\share\notebooklm-rs` | Tested on a real account |
-| macOS Apple silicon | `macos-arm64` | `~/Library/Application Support/notebooklm-rs` | Builds and unit tests only |
-| macOS Intel | `macos-x64` | `~/Library/Application Support/notebooklm-rs` | Builds and unit tests only |
+| macOS (Apple silicon, Intel) | `macos-arm64`, `macos-x64` | `~/Library/Application Support/notebooklm-rs` | Builds and unit tests only |
 | Linux x64 (glibc 2.35+) | `linux-x64` | `$XDG_DATA_HOME/notebooklm-rs` or `~/.local/share/notebooklm-rs` | Builds and unit tests only |
 
 ## Browser
 
-The server works with a Chromium browser: Brave, Google Chrome, Microsoft Edge or Chromium. It takes the first installed
-one in this order. To choose, set `NOTEBOOKLM_BROWSER` to `brave`, `chrome`, `edge` or `chromium`, for the server and
-for the commands below:
+You need one of these browsers. Brave is not required.
+
+| `NOTEBOOKLM_BROWSER` | Browser | Windows program | macOS application | Linux command | Tested (Windows) |
+|---|---|---|---|---|---|
+| `brave` | Brave | `brave` | `Brave Browser` | `brave-browser` | yes |
+| `chrome` | Google Chrome | `chrome` | `Google Chrome` | `google-chrome` | yes |
+| `edge` | Microsoft Edge | `msedge` | `Microsoft Edge` | `microsoft-edge` | no |
+| `chromium` | Chromium | full path of `chrome.exe` | `Chromium` | `chromium` | no |
+
+Without the variable, the server takes the first installed browser in the order of the table. To choose another one, set
+the variable for the server:
 
 ```
 claude mcp add --scope user notebooklm -e NOTEBOOKLM_BROWSER=chrome -- /path/to/notebooklm-rs
 ```
 
-Each browser has its own profile folder (`brave-profile`, `chrome-profile`, ...), so sign in again after a change.
-Brave and Google Chrome were tested on a real account on Windows; Edge and Chromium were not. Safari and Firefox are not supported.
+In Claude Desktop, add `"env": { "NOTEBOOKLM_BROWSER": "chrome" }` to the server entry. Each browser has its own profile
+folder (`brave-profile`, `chrome-profile`, ...), so sign in again after a change. Safari and Firefox are not supported.
 
 ## Install
 
@@ -47,20 +54,26 @@ cargo build --release
 The server reads the cookies of a dedicated browser profile ("Automation"). This profile is not your main profile.
 Sign in once, and again when Google ends the session.
 
-1. Open the profile. The examples use Brave. For another browser, replace the program name and `brave-profile`.
-   The "Not signed in" message of the server shows the exact command for your system.
+1. Open the profile of your browser. Set the first two lines from the table in "Browser". The "Not signed in" message
+   of the server also shows the exact command.
 
-   Windows (PowerShell; `brave`, `chrome` or `msedge`):
+   Windows (PowerShell):
    ```powershell
-   Start-Process brave "--user-data-dir=`"$env:USERPROFILE\.local\share\notebooklm-rs\brave-profile`"",https://notebook.google.com/
+   $browser = "chrome"        # NOTEBOOKLM_BROWSER value
+   $program = "chrome"        # Windows program
+   Start-Process $program "--user-data-dir=`"$env:USERPROFILE\.local\share\notebooklm-rs\$browser-profile`"",https://notebook.google.com/
    ```
-   macOS (`Brave Browser`, `Google Chrome`, `Microsoft Edge` or `Chromium`):
+   macOS:
    ```sh
-   open -na "Brave Browser" --args --user-data-dir="$HOME/Library/Application Support/notebooklm-rs/brave-profile" https://notebook.google.com/
+   browser=chrome             # NOTEBOOKLM_BROWSER value
+   app="Google Chrome"        # macOS application
+   open -na "$app" --args --user-data-dir="$HOME/Library/Application Support/notebooklm-rs/$browser-profile" https://notebook.google.com/
    ```
-   Linux (`brave-browser`, `google-chrome`, `microsoft-edge` or `chromium`):
+   Linux:
    ```sh
-   brave-browser --user-data-dir="${XDG_DATA_HOME:-$HOME/.local/share}/notebooklm-rs/brave-profile" https://notebook.google.com/
+   browser=chrome             # NOTEBOOKLM_BROWSER value
+   program=google-chrome      # Linux command
+   "$program" --user-data-dir="${XDG_DATA_HOME:-$HOME/.local/share}/notebooklm-rs/$browser-profile" https://notebook.google.com/
    ```
 2. Sign in to Google in the new window.
 3. Close that browser instance (macOS: Cmd+Q).
