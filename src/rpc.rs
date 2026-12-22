@@ -136,7 +136,7 @@ impl Client {
         Arc::new(Client { http, state: Mutex::new(State { jar, csrf, sid, generation: 0, disk }) })
     }
 
-    /// Read the Automation profile. If its cookies do not work, let Brave renew them and read the profile again.
+    /// Read the Automation profile. If its cookies do not work, let the browser renew them and read the profile again.
     /// The lock comes first: a process that waited for it then reads the cookies that the other process renewed.
     async fn from_profile(http: &reqwest::Client) -> Result<(Jar, (String, String))> {
         let _lock = tokio::task::spawn_blocking(crate::session::profile_lock).await??;
@@ -145,7 +145,7 @@ impl Client {
         }
         tokio::task::spawn_blocking(crate::session::refresh_profile).await??;
         let found = Self::read_profile(http).await;
-        eprintln!("refresh: Brave renewed the profile, sign-in {}", if found.is_ok() { "works" } else { "still fails" });
+        eprintln!("refresh: the browser renewed the profile, sign-in {}", if found.is_ok() { "works" } else { "still fails" });
         found
     }
 

@@ -7,6 +7,7 @@ use rmcp::ServiceExt;
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
     let args: Vec<String> = std::env::args().collect();
+    session::browser(); // fail early on an unknown NOTEBOOKLM_BROWSER
     let client = rpc::Client::connect().await;
     match args.get(1).map(String::as_str) {
         // Debug command: notebooklm-rs raw <rpc_id> '<params json>' [source_path] [max_chars]

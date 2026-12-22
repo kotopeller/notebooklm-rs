@@ -11,12 +11,23 @@ account: keep it private. Use at your own risk.
 
 | System | Release archive | Data folder | Status |
 |---|---|---|---|
-| Windows x64 | `windows-x64` | `%USERPROFILE%\.local\share\notebooklm-rs` | Used on a real account |
+| Windows x64 | `windows-x64` | `%USERPROFILE%\.local\share\notebooklm-rs` | Tested on a real account |
 | macOS Apple silicon | `macos-arm64` | `~/Library/Application Support/notebooklm-rs` | Builds and unit tests only |
 | macOS Intel | `macos-x64` | `~/Library/Application Support/notebooklm-rs` | Builds and unit tests only |
 | Linux x64 (glibc 2.35+) | `linux-x64` | `$XDG_DATA_HOME/notebooklm-rs` or `~/.local/share/notebooklm-rs` | Builds and unit tests only |
 
-All systems need [Brave](https://brave.com/download/).
+## Browser
+
+The server works with a Chromium browser: Brave, Google Chrome, Microsoft Edge or Chromium. It takes the first installed
+one in this order. To choose, set `NOTEBOOKLM_BROWSER` to `brave`, `chrome`, `edge` or `chromium`, for the server and
+for the commands below:
+
+```
+claude mcp add --scope user notebooklm -e NOTEBOOKLM_BROWSER=chrome -- /path/to/notebooklm-rs
+```
+
+Each browser has its own profile folder (`brave-profile`, `chrome-profile`, ...), so sign in again after a change.
+Brave and Google Chrome were tested on a real account on Windows; Edge and Chromium were not. Safari and Firefox are not supported.
 
 ## Install
 
@@ -33,31 +44,32 @@ cargo build --release
 
 ## Sign in
 
-The server reads the cookies of a dedicated Brave profile ("Automation"). This profile is not your main Brave profile.
+The server reads the cookies of a dedicated browser profile ("Automation"). This profile is not your main profile.
 Sign in once, and again when Google ends the session.
 
-1. Open the profile.
+1. Open the profile. The examples use Brave. For another browser, replace the program name and `brave-profile`.
+   The "Not signed in" message of the server shows the exact command for your system.
 
-   Windows (PowerShell):
+   Windows (PowerShell; `brave`, `chrome` or `msedge`):
    ```powershell
    Start-Process brave "--user-data-dir=`"$env:USERPROFILE\.local\share\notebooklm-rs\brave-profile`"",https://notebook.google.com/
    ```
-   macOS:
+   macOS (`Brave Browser`, `Google Chrome`, `Microsoft Edge` or `Chromium`):
    ```sh
    open -na "Brave Browser" --args --user-data-dir="$HOME/Library/Application Support/notebooklm-rs/brave-profile" https://notebook.google.com/
    ```
-   Linux:
+   Linux (`brave-browser`, `google-chrome`, `microsoft-edge` or `chromium`):
    ```sh
    brave-browser --user-data-dir="${XDG_DATA_HOME:-$HOME/.local/share}/notebooklm-rs/brave-profile" https://notebook.google.com/
    ```
 2. Sign in to Google in the new window.
-3. Close that Brave instance (macOS: Cmd+Q).
+3. Close that browser instance (macOS: Cmd+Q).
 
 The server saves the cookies in `session.json` in the data folder. If a call fails with "Not signed in", repeat the steps.
 
-- **Windows:** Google binds the session to Brave, so the server renews it itself: it opens NotebookLM in a headless Brave
+- **Windows:** Google binds the session to the browser, so the server renews it itself: it opens NotebookLM headless
   on the Automation profile for about 15 seconds, then closes it. Keep the Automation window closed when you do not sign in.
-- **macOS:** on the first run, allow access to the "Brave Safe Storage" key in the Keychain. See
+- **macOS:** on the first run, allow access to the "<browser> Safe Storage" key in the Keychain. See
   [docs/INSTALL-MACOS.md](docs/INSTALL-MACOS.md).
 - **Linux:** the key of the cookies comes from the system keyring.
 
@@ -106,7 +118,7 @@ node tests/smoke.mjs target/release/notebooklm-rs        # real account: creates
 ## Notes
 
 - `vendor/rookie-cookies` is `rookie-cookies` 0.6.0 (MIT, its own license file) without the reader for Internet Explorer and Edge. The C code of that
-  reader does not build here. On Windows, `rookie-cookies` gets the app-bound key of Brave from a Brave process that it starts.
+  reader does not build here. On Windows, `rookie-cookies` can get the app-bound key from a browser process that it starts.
 - Debug commands: `notebooklm-rs raw <rpc_id> '<params json>' [source_path] [max_chars]`, `notebooklm-rs refresh`
   and `notebooklm-rs chat-raw <notebook_id> <question> <source_id>...`.
 

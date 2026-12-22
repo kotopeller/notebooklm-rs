@@ -6,7 +6,8 @@ Test each step and report the first one that fails.
 ## What you need
 
 - A Mac with Homebrew.
-- Brave Browser. The server uses a separate Brave profile, not your main profile.
+- Brave, Google Chrome, Microsoft Edge or Chromium. The server uses a separate profile, not your main profile.
+  The steps below use Brave. For another browser, see "Browser" in the README.
 - Rust: `brew install rustup && rustup-init`, then open a new terminal.
 - Claude Code or Claude Desktop.
 

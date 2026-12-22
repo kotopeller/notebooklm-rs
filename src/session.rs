@@ -1,4 +1,4 @@
-//! Cookie jar and web session. Load cookies from the dedicated Brave profile and save the rotated cookies.
+//! Cookie jar and web session. Load cookies from the dedicated browser profile and save the rotated cookies.
 use anyhow::{anyhow, Context, Result};
 use rookie_cookies::direct_path::{extract_from_path, PathExtractRequest};
 use serde::{Deserialize, Serialize};
@@ -46,17 +46,85 @@ pub fn data_dir() -> PathBuf {
     base.unwrap_or_else(|| PathBuf::from(".")).join("notebooklm-rs")
 }
 
+/// A supported Chromium browser. `NOTEBOOKLM_BROWSER` selects one by `id`.
+pub struct Browser {
+    /// Also the registry id of the cookie library and the prefix of the profile folder.
+    pub id: &'static str,
+    pub name: &'static str,
+    /// Executable below `Program Files` or `%LOCALAPPDATA%`.
+    windows_exe: &'static str,
+    mac_app: &'static str,
+    linux_command: &'static str,
+}
+
+/// The order of automatic detection. Brave is first, so that existing installations keep their profile.
+const BROWSERS: [Browser; 4] = [
+    Browser { id: "brave", name: "Brave", windows_exe: r"BraveSoftware\Brave-Browser\Application\brave.exe", mac_app: "Brave Browser", linux_command: "brave-browser" },
+    Browser { id: "chrome", name: "Google Chrome", windows_exe: r"Google\Chrome\Application\chrome.exe", mac_app: "Google Chrome", linux_command: "google-chrome" },
+    Browser { id: "edge", name: "Microsoft Edge", windows_exe: r"Microsoft\Edge\Application\msedge.exe", mac_app: "Microsoft Edge", linux_command: "microsoft-edge" },
+    Browser { id: "chromium", name: "Chromium", windows_exe: r"Chromium\Application\chrome.exe", mac_app: "Chromium", linux_command: "chromium" },
+];
+
+/// The requested browser, or else the first installed one. With nothing installed, Brave: the sign-in hint names it.
+fn pick_browser(requested: Option<&str>, installed: impl Fn(&Browser) -> bool) -> Result<&'static Browser> {
+    match requested.map(str::trim).filter(|r| !r.is_empty()) {
+        Some(r) => BROWSERS
+            .iter()
+            .find(|b| b.id.eq_ignore_ascii_case(r))
+            .ok_or_else(|| anyhow!("unknown NOTEBOOKLM_BROWSER '{r}'; use brave, chrome, edge or chromium")),
+        None => Ok(BROWSERS.iter().find(|b| installed(b)).unwrap_or(&BROWSERS[0])),
+    }
+}
+
+/// The browser of this process. An unknown `NOTEBOOKLM_BROWSER` stops the program: another profile would be a surprise.
+pub fn browser() -> &'static Browser {
+    static BROWSER: std::sync::OnceLock<&'static Browser> = std::sync::OnceLock::new();
+    BROWSER.get_or_init(|| {
+        pick_browser(std::env::var("NOTEBOOKLM_BROWSER").ok().as_deref(), |b| b.exe().is_some()).unwrap_or_else(|e| {
+            eprintln!("{e}");
+            std::process::exit(2)
+        })
+    })
+}
+
+impl Browser {
+    /// Path of the installed program, or `None`.
+    fn exe(&self) -> Option<PathBuf> {
+        let candidates: Vec<PathBuf> = if cfg!(windows) {
+            ["ProgramFiles", "ProgramFiles(x86)", "LOCALAPPDATA"]
+                .iter()
+                .filter_map(std::env::var_os)
+                .map(|b| PathBuf::from(b).join(self.windows_exe))
+                .collect()
+        } else if cfg!(target_os = "macos") {
+            let app = format!("{}.app", self.mac_app);
+            [Some(PathBuf::from("/Applications")), std::env::var_os("HOME").map(|h| PathBuf::from(h).join("Applications"))]
+                .into_iter()
+                .flatten()
+                .map(|d| d.join(&app))
+                .collect()
+        } else {
+            std::env::var_os("PATH")
+                .map(|p| std::env::split_paths(&p).map(|d| d.join(self.linux_command)).collect())
+                .unwrap_or_default()
+        };
+        candidates.into_iter().find(|p| p.exists())
+    }
+}
+
 /// Command that opens the dedicated profile for the one-time Google sign-in.
 pub fn sign_in_command() -> String {
+    let b = browser();
     let dir = profile_dir();
     let dir = dir.display();
     if cfg!(windows) {
-        // PowerShell syntax. Start-Process finds Brave through App Paths; brave.exe is usually not on PATH.
-        format!("Start-Process brave '--user-data-dir=\"{dir}\"',https://notebook.google.com/")
+        // PowerShell syntax. The full path, because browsers are usually not on PATH.
+        let exe = b.exe().map_or_else(|| b.id.to_string(), |p| p.display().to_string());
+        format!("Start-Process '{exe}' '--user-data-dir=\"{dir}\"',{HOST}/")
     } else if cfg!(target_os = "macos") {
-        format!("open -na \"Brave Browser\" --args --user-data-dir=\"{dir}\" https://notebook.google.com/")
+        format!("open -na \"{}\" --args --user-data-dir=\"{dir}\" {HOST}/", b.mac_app)
     } else {
-        format!("brave-browser --user-data-dir=\"{dir}\" https://notebook.google.com/")
+        format!("{} --user-data-dir=\"{dir}\" {HOST}/", b.linux_command)
     }
 }
 
@@ -70,11 +138,11 @@ fn profile_request(base: &std::path::Path) -> PathExtractRequest {
 #[cfg(unix)]
 fn profile_request(base: &std::path::Path) -> PathExtractRequest {
     let network = base.join("Default/Network/Cookies");
-    PathExtractRequest::unix_identity(if network.exists() { network } else { base.join("Default/Cookies") }, "brave")
+    PathExtractRequest::unix_identity(if network.exists() { network } else { base.join("Default/Cookies") }, browser().id)
 }
 
 pub fn profile_dir() -> PathBuf {
-    data_dir().join("brave-profile")
+    data_dir().join(format!("{}-profile", browser().id))
 }
 
 fn jar_path() -> PathBuf {
@@ -90,9 +158,9 @@ pub fn profile_lock() -> Result<std::fs::File> {
 }
 
 /// Google binds the session to the browser (Device Bound Session Credentials): `__Secure-1PSIDRTS` lives 10 minutes,
-/// and only Brave can renew it. `RotateCookies` from this server answers 200 but changes nothing, so a copied session
-/// ends after about 3 hours. Open NotebookLM in headless Brave on the dedicated profile, so that Brave renews the
-/// cookies. Then close Brave cleanly, so that it writes the new cookies to disk.
+/// and only the browser can renew it (seen with Brave). `RotateCookies` from this server answers 200 but changes nothing, so a copied session
+/// ends after about 3 hours. Open NotebookLM in the headless browser on the dedicated profile, so that it renews the
+/// cookies. Then close it cleanly, so that it writes the new cookies to disk.
 #[cfg(windows)]
 pub fn refresh_profile() -> Result<()> {
     use std::io::{Read, Write};
@@ -102,11 +170,11 @@ pub fn refresh_profile() -> Result<()> {
     // Brave keeps `lockfile` open while it runs. If the user has the profile open, do not touch that window.
     let free = || !lockfile.exists() || std::fs::remove_file(&lockfile).is_ok();
     if !free() {
-        anyhow::bail!("the Automation profile is open in Brave. Close that window");
+        anyhow::bail!("the Automation profile is open in {}. Close that window", browser().name);
     }
     let port_file = dir.join("DevToolsActivePort");
     let _ = std::fs::remove_file(&port_file);
-    let mut child = std::process::Command::new(brave_exe()?)
+    let mut child = std::process::Command::new(browser().exe().with_context(|| format!("{} is not installed", browser().name))?)
         .arg("--headless=new")
         .arg(format!("--user-data-dir={}", dir.display()))
         .args(["--remote-debugging-port=0", "--no-first-run", "--no-default-browser-check"])
@@ -115,7 +183,7 @@ pub fn refresh_profile() -> Result<()> {
         .stdout(std::process::Stdio::null())
         .stderr(std::process::Stdio::null())
         .spawn()
-        .context("cannot start Brave")?;
+        .context("cannot start the browser")?;
     let closed = (|| -> Result<()> {
         let start = Instant::now();
         let ports = loop {
@@ -125,7 +193,7 @@ pub fn refresh_profile() -> Result<()> {
                 break s;
             }
             if start.elapsed() > Duration::from_secs(20) {
-                anyhow::bail!("Brave did not open its DevTools port");
+                anyhow::bail!("the browser did not open its DevTools port");
             }
             std::thread::sleep(Duration::from_millis(250));
         };
@@ -153,7 +221,7 @@ pub fn refresh_profile() -> Result<()> {
     while !free() {
         if start.elapsed() > Duration::from_secs(20) {
             // A forced stop can lose cookies that Brave did not write yet.
-            eprintln!("refresh: Brave did not close, stopping it");
+            eprintln!("refresh: the browser did not close, stopping it");
             let _ = child.kill();
             let _ = child.wait();
             break;
@@ -164,20 +232,10 @@ pub fn refresh_profile() -> Result<()> {
     closed
 }
 
-/// Only Windows Brave binds the session to the device, so other systems need no refresh.
+/// Only Windows browsers bind the session to the device, so other systems need no refresh.
 #[cfg(not(windows))]
 pub fn refresh_profile() -> Result<()> {
     Ok(())
-}
-
-#[cfg(windows)]
-fn brave_exe() -> Result<PathBuf> {
-    ["ProgramFiles", "ProgramFiles(x86)", "LOCALAPPDATA"]
-        .iter()
-        .filter_map(|k| std::env::var_os(k))
-        .map(|b| PathBuf::from(b).join(r"BraveSoftware\Brave-Browser\Application\brave.exe"))
-        .find(|p| p.exists())
-        .ok_or_else(|| anyhow!("Brave is not installed"))
 }
 
 /// Claude Desktop can start more than one server process. Only the process that holds this lock rotates the
@@ -191,7 +249,7 @@ pub fn try_rotator_lock() -> Option<std::fs::File> {
 }
 
 impl Jar {
-    /// Read the cookies of the dedicated "Automation" Brave profile. No browser must run on that folder.
+    /// Read the cookies of the dedicated "Automation" profile. No browser must run on that folder.
     pub fn from_profile() -> Result<Jar> {
         let base = profile_dir();
         let req = profile_request(&base).domains(Some(vec!["google.com".to_string()]));
@@ -287,14 +345,25 @@ impl Jar {
 mod tests {
     use super::*;
 
-    /// Live: starts headless Brave on the Automation profile. Run with `cargo test -- --ignored live_refresh`.
+    /// Live: starts the headless browser on the Automation profile. Run with `cargo test -- --ignored live_refresh`.
     #[test]
     #[ignore]
-    fn live_refresh_profile_closes_brave_and_keeps_cookies() {
+    fn live_refresh_profile_closes_browser_and_keeps_cookies() {
         let _lock = profile_lock().unwrap();
         refresh_profile().unwrap();
-        assert!(!profile_dir().join("lockfile").exists(), "Brave did not close cleanly");
+        assert!(!profile_dir().join("lockfile").exists(), "the browser did not close cleanly");
         assert!(Jar::from_profile().unwrap().has("__Secure-1PSIDTS"));
+    }
+
+    #[test]
+    fn browser_choice_follows_the_variable_then_the_detection_order() {
+        let has = |ids: &'static [&str]| move |b: &Browser| ids.contains(&b.id);
+        let pick = |r, ids| pick_browser(r, has(ids)).map(|b| b.id);
+        assert_eq!(pick(None, &["edge", "chrome"]).unwrap(), "chrome");
+        assert_eq!(pick(None, &[]).unwrap(), "brave");
+        assert_eq!(pick(Some(" Edge "), &["brave"]).unwrap(), "edge");
+        assert_eq!(pick(Some(""), &["edge"]).unwrap(), "edge");
+        assert!(pick(Some("safari"), &[]).is_err());
     }
 
     #[test]
